@@ -6,6 +6,16 @@ Exemplo de **ANOVA com três fatores em blocos**, no estilo de um experimento ag
 
 **[Ler o relatório completo (PDF)](relatorio_anova_npk.pdf)**
 
+## Principais resultados
+
+- **Nitrogênio (N):** há evidência de efeito (valor-p 0,004). Parcelas com N produziram, em média, 5,6 libras a mais.
+- **Fósforo (P):** não há evidência de efeito (valor-p 0,475).
+- **Potássio (K):** há evidência de efeito (valor-p 0,029). Parcelas com K produziram, em média, 4,0 libras a menos.
+- **Interações:** não há evidência de interação entre os nutrientes.
+- **Pressupostos:** sem indício de violação (Shapiro-Wilk 0,636; Bartlett 0,861).
+
+São resultados deste experimento, com 24 parcelas, e não uma recomendação de adubação.
+
 ## O que esta análise mostra
 
 - Efeito de cada nutriente (N, P e K) na produção, com e sem adubação
