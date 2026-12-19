@@ -1,0 +1,182 @@
+---
+title: "Adubação com N, P e K e produção de ervilha"
+subtitle: "ANOVA com três fatores em blocos"
+author: "Víctor Marcellus | Análise de dados, graduando em Estatística"
+date: today
+date-format: "DD/MM/YYYY"
+lang: pt-BR
+format:
+  html:
+    embed-resources: true
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+# Pacotes
+library(dplyr)
+library(ggplot2)
+library(knitr)
+
+# Dados: o conjunto npk já vem no R. Os níveis 0 e 1 viram "Sem" e "Com".
+dados <- npk %>%
+  mutate(across(c(N, P, K),
+                ~ factor(.x, levels = c("0", "1"), labels = c("Sem", "Com"))))
+
+# Modelo: blocos + três fatores + interações de dois fatores
+modelo <- aov(yield ~ block + N + P + K + N:P + N:K + P:K, data = dados)
+tab <- as.data.frame(summary(modelo)[[1]])
+rownames(tab) <- trimws(rownames(tab))
+
+# Funções auxiliares para escrever números no padrão brasileiro
+br <- function(x, casas = 1) {
+  formatC(x, format = "f", digits = casas, big.mark = ".", decimal.mark = ",")
+}
+fmt_p <- function(p) ifelse(p < 0.001, "< 0,001", br(p, 3))
+valor_p <- function(termo) tab[termo, "Pr(>F)"]
+efeito <- function(fator) {
+  m <- tapply(dados$yield, dados[[fator]], mean)
+  unname(m["Com"] - m["Sem"])
+}
+sig <- function(p) ifelse(p < 0.05, "há evidência de efeito", "não há evidência de efeito")
+
+p_inter <- c(valor_p("N:P"), valor_p("N:K"), valor_p("P:K"))
+```
+
+## Pergunta principal
+
+**A adubação com nitrogênio (N), fósforo (P) e potássio (K), isolada ou combinada, altera a produção de ervilha?**
+
+Para responder, o relatório compara a produção de parcelas com e sem cada nutriente e verifica se o efeito de um depende da presença de outro.
+
+## Principais resultados
+
+Em um experimento com ervilhas em 6 blocos, os três nutrientes foram testados com e sem adubação. Resultados da ANOVA (nível de significância de 5%). Diferenças sem evidência estatística podem ser apenas acaso:
+
+- **Nitrogênio (N):** `r sig(valor_p("N"))` (valor-p `r fmt_p(valor_p("N"))`). Em média, as parcelas com N produziram **`r br(abs(efeito("N")))` libras `r ifelse(efeito("N") > 0, "a mais", "a menos")`** por parcela do que as sem N.
+- **Fósforo (P):** `r sig(valor_p("P"))` (valor-p `r fmt_p(valor_p("P"))`). Em média, as parcelas com P produziram **`r br(abs(efeito("P")))` libras `r ifelse(efeito("P") > 0, "a mais", "a menos")`** por parcela do que as sem P.
+- **Potássio (K):** `r sig(valor_p("K"))` (valor-p `r fmt_p(valor_p("K"))`). Em média, as parcelas com K produziram **`r br(abs(efeito("K")))` libras `r ifelse(efeito("K") > 0, "a mais", "a menos")`** por parcela do que as sem K.
+- **Interações:** `r ifelse(any(p_inter < 0.05), "há evidência de interação entre ao menos um par de nutrientes (veja a seção sobre interações).", "não há evidência de interação entre os nutrientes, então o efeito de cada um pode ser lido separadamente.")`
+
+## Dados e delineamento
+
+Os dados são do conjunto `npk`, que acompanha o programa R (fonte: Venables e Ripley, *Modern Applied Statistics with S*). São 24 parcelas de ervilha, distribuídas em 6 blocos. Cada nutriente (nitrogênio, fósforo e potássio) foi aplicado em dois níveis: sem e com adubação. A produção é medida em libras por parcela (parcelas de 1/70 de acre).
+
+Os **blocos** agrupam parcelas parecidas, como as de uma mesma área do campo, para que a diferença entre áreas não seja confundida com o efeito da adubação.
+
+Neste delineamento, a interação entre os três nutrientes (N × P × K) está **confundida com os blocos**: não é possível separá-las. Por isso ela não entra no modelo.
+
+## Método
+
+Foi ajustada uma análise de variância (ANOVA) com blocos, três fatores e as interações entre pares de fatores:
+
+$$
+y_{ijkl} = \mu + b_l + \alpha_i + \beta_j + \gamma_k + (\alpha\beta)_{ij} + (\alpha\gamma)_{ik} + (\beta\gamma)_{jk} + \varepsilon_{ijkl}
+$$
+
+em que $b_l$ é o efeito do bloco, $\alpha_i$, $\beta_j$ e $\gamma_k$ são os efeitos de N, P e K, os termos entre parênteses são as interações e $\varepsilon_{ijkl}$ é o erro aleatório.
+
+## Produção por nutriente
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4
+longo <- bind_rows(
+  dados %>% transmute(fator = "Nitrogênio (N)", nivel = N, producao = yield),
+  dados %>% transmute(fator = "Fósforo (P)", nivel = P, producao = yield),
+  dados %>% transmute(fator = "Potássio (K)", nivel = K, producao = yield)
+)
+
+ggplot(longo, aes(x = nivel, y = producao)) +
+  geom_boxplot(fill = "#BFD7EA", outlier.shape = NA) +
+  geom_jitter(width = 0.1, alpha = 0.6) +
+  stat_summary(fun = mean, geom = "point", shape = 18, size = 4, color = "#C0392B") +
+  facet_wrap(~ fator) +
+  labs(x = "Adubação", y = "Produção (libras por parcela)",
+       caption = "Losango vermelho: média") +
+  theme_minimal(base_size = 13)
+```
+
+## Tabela da ANOVA
+
+```{r}
+tabela <- data.frame(
+  Fonte = c("Blocos", "Nitrogênio (N)", "Fósforo (P)", "Potássio (K)",
+            "N × P", "N × K", "P × K", "Resíduo"),
+  GL = tab$Df,
+  SQ = br(tab$`Sum Sq`),
+  QM = br(tab$`Mean Sq`),
+  Fv = c(br(tab$`F value`[1:7], 2), "-"),
+  p = c(fmt_p(tab$`Pr(>F)`[1:7]), "-")
+)
+
+kable(tabela, align = "lrrrrr",
+      col.names = c("Fonte de variação", "GL", "Soma de quadrados",
+                    "Quadrado médio", "F", "Valor-p"))
+```
+
+## Interações
+
+```{r}
+#| fig-width: 9
+#| fig-height: 4
+medias <- bind_rows(
+  dados %>% group_by(x = N, grupo = P) %>% summarise(m = mean(yield), .groups = "drop") %>%
+    mutate(comparacao = "N × P (linhas: P)"),
+  dados %>% group_by(x = N, grupo = K) %>% summarise(m = mean(yield), .groups = "drop") %>%
+    mutate(comparacao = "N × K (linhas: K)"),
+  dados %>% group_by(x = P, grupo = K) %>% summarise(m = mean(yield), .groups = "drop") %>%
+    mutate(comparacao = "P × K (linhas: K)")
+)
+
+ggplot(medias, aes(x = x, y = m, group = grupo, color = grupo)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 3) +
+  facet_wrap(~ comparacao) +
+  scale_color_manual(values = c("Sem" = "#7F8C8D", "Com" = "#12355B")) +
+  labs(x = "Primeiro nutriente", y = "Produção média (libras por parcela)",
+       color = "Segundo nutriente") +
+  theme_minimal(base_size = 13)
+```
+
+Linhas aproximadamente paralelas indicam que o efeito de um nutriente não depende do outro. Linhas que se cruzam ou se afastam indicam interação.
+
+## Verificação dos pressupostos
+
+```{r}
+sh <- shapiro.test(residuals(modelo))
+bt <- bartlett.test(yield ~ interaction(N, P, K), data = dados)
+ok <- sh$p.value > 0.05 & bt$p.value > 0.05
+```
+
+```{r}
+#| layout-ncol: 2
+#| fig-width: 5
+#| fig-height: 4
+res <- data.frame(ajustado = fitted(modelo), residuo = residuals(modelo))
+
+ggplot(res, aes(sample = residuo)) +
+  stat_qq() + stat_qq_line() +
+  labs(title = "Normalidade dos resíduos", x = "Quantis teóricos", y = "Resíduos") +
+  theme_minimal(base_size = 13)
+
+ggplot(res, aes(x = ajustado, y = residuo)) +
+  geom_point() +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(title = "Resíduos e valores ajustados", x = "Valores ajustados", y = "Resíduos") +
+  theme_minimal(base_size = 13)
+```
+
+- **Normalidade (Shapiro-Wilk):** valor-p `r fmt_p(sh$p.value)`.
+- **Variâncias iguais entre tratamentos (Bartlett):** valor-p `r fmt_p(bt$p.value)`.
+
+`r ifelse(ok, "Os testes não indicam violação dos pressupostos. Com apenas 24 parcelas, porém, esses testes têm pouco poder, então os gráficos também foram examinados.", "Algum dos testes indica violação de pressupostos. Os resultados devem ser interpretados com cautela.")`
+
+## Limitações
+
+- São apenas 24 parcelas, em um único experimento e local.
+- Cada nutriente tem apenas dois níveis, então não é possível estimar a dose ideal.
+- A interação tripla não pôde ser estimada, por causa do delineamento.
+- Os resultados valem para as condições do experimento e não devem ser estendidos a outros solos ou doses. Em particular, o sentido de um efeito observado aqui não é uma recomendação de adubação.
